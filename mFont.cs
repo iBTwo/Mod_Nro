@@ -144,6 +144,8 @@ public class mFont
 
 	public Color color2 = Color.gray;
 
+	private bool hasCustomColor;
+
 	public sbyte id;
 
 	public int fstyle;
@@ -347,6 +349,25 @@ public class mFont
 		this.height = height;
 	}
 
+	public mFont withColor(int rgb)
+	{
+		mFont font = (mFont)MemberwiseClone();
+		font.hasCustomColor = true;
+		font.color1 = (font.color2 = setColor(rgb));
+		if (mGraphics.zoomLevel == 1)
+		{
+			font.imgFont = Image.createImage(imgFont, 0, 0, imgFont.texture.width, imgFont.texture.height, 0);
+			Color[] pixels = font.imgFont.texture.GetPixels();
+			for (int i = 0; i < pixels.Length; i++)
+			{
+				pixels[i] = new Color(font.color1.r, font.color1.g, font.color1.b, pixels[i].a);
+			}
+			font.imgFont.texture.SetPixels(pixels);
+			font.imgFont.texture.Apply();
+		}
+		return font;
+	}
+
 	public Color setColor(int rgb)
 	{
 		int num = rgb & 0xFF;
@@ -387,7 +408,7 @@ public class mFont
 			b = idFont;
 		}
 		x--;
-		if (id > 24)
+		if (id > 24 && !hasCustomColor)
 		{
 			Color[] array = new Color[6]
 			{
@@ -411,7 +432,7 @@ public class mFont
 			color1 = bigColor(id);
 			color2 = bigColor(id);
 		}
-		else
+		else if (!hasCustomColor)
 		{
 			setColorByID(b);
 		}

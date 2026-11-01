@@ -619,10 +619,7 @@ public class Controller : IMessageHandler
 				{
 					break;
 				}
-				if (b48 != -1)
-				{
-					GameScr.gI().onDisguisePetTransformation(obj);
-				}
+				GameScr.gI().onDisguisePetTransformation(obj);
 				Effect.GetCharEff(obj);
 				if (obj.bag == 30 && obj.me)
 				{
@@ -1761,6 +1758,10 @@ public class Controller : IMessageHandler
 				if (b26 == 0)
 				{
 					Char.myCharz().havePet = false;
+					if (GameScr.gI().onPetInfoReceived(false))
+					{
+						InfoDlg.hide();
+					}
 				}
 				if (b26 == 1)
 				{
@@ -1770,7 +1771,6 @@ public class Controller : IMessageHandler
 				{
 					break;
 				}
-				InfoDlg.hide();
 				Char.myPetz().head = msg.reader().readShort();
 				Debug.LogWarning(">>>cmd head:" + Char.myPetz().avatarz());
 				Res.outz("tra ve head= " + Char.myCharz().head);
@@ -1848,6 +1848,11 @@ public class Controller : IMessageHandler
 				}
 				Char.myPetz().cGiamST = msg.reader().readByte();
 				Char.myPetz().cCritDameFull = msg.reader().readShort();
+				if (!GameScr.gI().onPetInfoReceived(true))
+				{
+					break;
+				}
+				InfoDlg.hide();
 				if (GameCanvas.w > 2 * Panel.WIDTH_PANEL)
 				{
 					GameCanvas.panel2 = new Panel();

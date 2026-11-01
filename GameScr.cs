@@ -577,6 +577,8 @@ public class GameScr : mScreen, IChatable
 
 	private bool disguisePetAwaitingConfirmation;
 
+	private long disguisePetExpiresAt;
+
 	private bool disguisePetAttackInProgress;
 
 	private Char disguisePetAttackTarget;
@@ -608,6 +610,32 @@ public class GameScr : mScreen, IChatable
 	private long nextAutoPickItemsAt;
 
 	public bool freezeMobs { get; private set; }
+
+	public bool showPetInfo { get; private set; }
+
+	private const long PetInfoRefreshInterval = 1000;
+
+	private const long PetInfoRequestTimeout = 10000;
+
+	private int petInfoPlayerId;
+
+	private bool petInfoPending;
+
+	private bool petInfoOpenPanel;
+
+	private long nextPetInfoAt;
+
+	private long petInfoRequestedAt;
+
+	private string[] petInfoLines;
+
+	private mFont petInfoFont;
+
+	private string petInfoName;
+
+	private long petPowerStartedAt;
+
+	private long petPowerStart;
 
 	public int dem;
 
@@ -4036,6 +4064,159 @@ public class GameScr : mScreen, IChatable
 		}
 	}
 
+	private void resetPetInfoTracking()
+	{
+		showPetInfo = false;
+		petInfoPlayerId = Char.myCharz().charID;
+		petInfoPending = false;
+		petInfoOpenPanel = false;
+		nextPetInfoAt = 0;
+		petInfoLines = null;
+		petInfoName = null;
+	}
+
+	public void togglePetInfoHud()
+	{
+		if (showPetInfo)
+		{
+			showPetInfo = false;
+			petInfoLines = null;
+			petInfoName = null;
+			return;
+		}
+		Char player = Char.myCharz();
+		if (!player.havePet)
+		{
+			info1.addInfo("Bạn chưa có đệ tử.", 0);
+			return;
+		}
+		if (player.charID != petInfoPlayerId)
+		{
+			resetPetInfoTracking();
+		}
+		if (petInfoFont == null)
+		{
+			petInfoFont = mFont.tahoma_7_white.withColor(0xE6E600);
+		}
+		showPetInfo = true;
+		petInfoLines = new string[1] { "Đang tải thông tin đệ..." };
+		petInfoName = null;
+		if (!petInfoPending)
+		{
+			nextPetInfoAt = 0;
+		}
+	}
+
+	public void requestPetInfo(bool openPanel)
+	{
+		if (Char.myCharz().charID != petInfoPlayerId)
+		{
+			resetPetInfoTracking();
+		}
+		petInfoOpenPanel |= openPanel;
+		long now = mSystem.currentTimeMillis();
+		if (petInfoPending && now - petInfoRequestedAt < PetInfoRequestTimeout)
+		{
+			return;
+		}
+		petInfoPending = true;
+		petInfoRequestedAt = now;
+		nextPetInfoAt = now + PetInfoRefreshInterval;
+		Service.gI().petInfo();
+	}
+
+	public bool onPetInfoReceived(bool available)
+	{
+		bool openPanel = petInfoOpenPanel || (GameCanvas.panel.isShow && GameCanvas.panel.type == 21);
+		if (Char.myCharz().charID != petInfoPlayerId)
+		{
+			resetPetInfoTracking();
+			return false;
+		}
+		petInfoPending = false;
+		petInfoOpenPanel = false;
+		if (!available)
+		{
+			resetPetInfoTracking();
+			return openPanel;
+		}
+		if (showPetInfo)
+		{
+			Char pet = Char.myPetz();
+			string name = pet.cName.StartsWith("$") ? pet.cName.Substring(1) : pet.cName;
+			long now = mSystem.currentTimeMillis();
+			if (petInfoName != name)
+			{
+				petInfoName = name;
+				petPowerStartedAt = now;
+				petPowerStart = pet.cPower;
+			}
+			long elapsed = now - petPowerStartedAt;
+			double hourlyGain = elapsed > 0 ? (pet.cPower - petPowerStart) * 3600000.0 / elapsed : 0;
+			string rate = hourlyGain.ToString("#,##0", System.Globalization.CultureInfo.InvariantCulture).Replace(",", ".");
+			string text = "Đệ: " + name
+				+ "\nSức mạnh: " + NinjaUtil.getMoneys(pet.cPower) + " - (" + rate + " sm/h)"
+				+ "\nTiềm năng: " + NinjaUtil.getMoneys(pet.cTiemNang)
+				+ "\nThể lực: " + pet.cStamina + "/" + pet.cMaxStamina
+				+ "\nHP: " + NinjaUtil.getMoneys(pet.cHP) + "/" + NinjaUtil.getMoneys(pet.cHPFull)
+				+ "\nMP: " + NinjaUtil.getMoneys(pet.cMP) + "/" + NinjaUtil.getMoneys(pet.cMPFull)
+				+ "\nSức đánh: " + NinjaUtil.getMoneys(pet.cDamFull)
+				+ "\nGiáp: " + NinjaUtil.getMoneys(pet.cDefull);
+			petInfoLines = petInfoFont.splitFontArray(text, GameCanvas.w - 85);
+		}
+		return openPanel;
+	}
+
+	private void updatePetInfoHud()
+	{
+		if (!showPetInfo && !petInfoPending)
+		{
+			return;
+		}
+		Char player = Char.myCharz();
+		if (player.charID != petInfoPlayerId || !player.havePet)
+		{
+			resetPetInfoTracking();
+			return;
+		}
+		if (Char.isLoadingMap || Char.ischangingMap || isChangeZone || Controller.isStopReadMessage)
+		{
+			return;
+		}
+		long now = mSystem.currentTimeMillis();
+		if (petInfoPending && petInfoOpenPanel && now - petInfoRequestedAt >= PetInfoRequestTimeout)
+		{
+			requestPetInfo(true);
+			return;
+		}
+		if (!showPetInfo || InfoDlg.isLock || GameCanvas.panel.isShow || GameCanvas.menu.showMenu || GameCanvas.currentDialog != null)
+		{
+			return;
+		}
+		if (now >= nextPetInfoAt)
+		{
+			requestPetInfo(false);
+		}
+	}
+
+	private void paintPetInfoHud(mGraphics g, int y, bool alignRight)
+	{
+		int x = 60;
+		if (alignRight)
+		{
+			int width = 0;
+			for (int i = 0; i < petInfoLines.Length; i++)
+			{
+				width = System.Math.Max(width, petInfoFont.getWidth(petInfoLines[i]));
+			}
+			x = System.Math.Max(60, GameCanvas.w - width - 25);
+		}
+		for (int i = 0; i < petInfoLines.Length; i++)
+		{
+			petInfoFont.drawString(g, petInfoLines[i], x, y + 4 + i * 12, mFont.LEFT);
+		}
+	}
+
 	public void toggleFreezeMobs()
 	{
 		freezeMobs = !freezeMobs;
@@ -4218,6 +4399,7 @@ public class GameScr : mScreen, IChatable
 		disguisePetDeathConfirmed = false;
 		disguisePetAutoSkillsPaused = false;
 		disguisePetAwaitingConfirmation = false;
+		disguisePetExpiresAt = 0;
 	}
 
 	public void toggleAutoDisguisePet()
@@ -4269,6 +4451,7 @@ public class GameScr : mScreen, IChatable
 		disguisePetDeathConfirmed = false;
 		disguisePetAutoSkillsPaused = true;
 		disguisePetAwaitingConfirmation = false;
+		disguisePetExpiresAt = 0;
 		pauseAutoSkillsForDisguise();
 		info1.addInfo("Đệ " + disguisePetName + " đã chết. Tạm dừng auto skill 2/3 đến khi hóa trang thành công.", 0);
 	}
@@ -4339,10 +4522,20 @@ public class GameScr : mScreen, IChatable
 	public void onDisguisePetTransformation(Char target)
 	{
 		// Transformation packets do not refresh HP or the queued death animation.
-		if (!autoDisguisePet || !disguisePetAwaitingConfirmation || Char.myCharz().charID != disguisePetPlayerId || !isDisguisePetTarget(target) || target.charID != disguisePetId || !target.isMask || target.isMonkey != 0)
+		if (!autoDisguisePet || Char.myCharz().charID != disguisePetPlayerId || !isDisguisePetTarget(target) || target.charID != disguisePetId)
 		{
 			return;
 		}
+		if (!target.isMask || target.isMonkey != 0)
+		{
+			disguisePetExpiresAt = 0;
+			return;
+		}
+		if (!disguisePetAwaitingConfirmation)
+		{
+			return;
+		}
+		disguisePetExpiresAt = mSystem.currentTimeMillis() + 1800000L;
 		disguisePetAwaitingConfirmation = false;
 		disguisePetAutoSkillsPaused = false;
 		info1.addInfo("Server đã xác nhận đệ biến hình. Tiếp tục auto skill 2/3.", 0);
@@ -5559,6 +5752,7 @@ public class GameScr : mScreen, IChatable
 		{
 			shock_scr = 30;
 		}
+		updatePetInfoHud();
 		updateAutoRequestBeans();
 		updateAutoPickItems();
 		bool pauseAutoSkills = updateAutoDisguisePet();
@@ -6280,12 +6474,26 @@ public class GameScr : mScreen, IChatable
 				}
 			}
 			resetTranslate(g);
-			int num7 = 100 + ((Char.vItemTime.size() != 0) ? (textTime.size() * 12) : 0);
+			long disguiseRemaining = autoDisguisePet && Char.myCharz().charID == disguisePetPlayerId ? disguisePetExpiresAt - mSystem.currentTimeMillis() : 0;
+			int disguiseSeconds = disguiseRemaining > 0 ? (int)((disguiseRemaining + 999) / 1000) : 0;
+			int timedTextCount = textTime.size() + ((disguiseSeconds > 0) ? 1 : 0);
+			int num7 = 100 + ((Char.vItemTime.size() != 0) ? (timedTextCount * 12) : 0);
+			int petInfoLineCount = showPetInfo && petInfoLines != null && Char.myCharz().charID == petInfoPlayerId && Char.myCharz().havePet && !Char.isLoadingMap && !GameCanvas.panel.isShow && !GameCanvas.menu.showMenu && GameCanvas.currentDialog == null ? petInfoLines.Length : 0;
+			int petInfoTop = System.Math.Max(100, ((Char.vItemTime.size() == 0) ? 45 : 90) + timedTextCount * 12 + 4);
+			int petInfoHeight = petInfoLineCount * 12 + 8;
+			int petInfoBottom = GameCanvas.h - 60;
+			if (petInfoHeight > petInfoBottom - 5)
+			{
+				petInfoBottom = GameCanvas.h - 5;
+			}
+			int petInfoY = System.Math.Max(5, System.Math.Min(petInfoTop, petInfoBottom - petInfoHeight));
+			bool petInfoOnRight = petInfoY < petInfoTop;
+			int leftClanY = petInfoLineCount > 0 && !petInfoOnRight ? petInfoY + petInfoHeight + 12 : num7;
+			int rightClanY = petInfoLineCount > 0 && petInfoOnRight ? petInfoY + petInfoHeight + 12 : num7;
 			if (Char.myCharz().clan != null)
 			{
 				int num8 = 0;
 				int num9 = 0;
-				int num10 = (GameCanvas.h - 100 - 60) / 12;
 				for (int i = 0; i < vCharInMap.size(); i++)
 				{
 					Char obj7 = (Char)vCharInMap.elementAt(i);
@@ -6295,22 +6503,18 @@ public class GameScr : mScreen, IChatable
 					}
 					if (obj7.isOutX() && obj7.cx < Char.myCharz().cx)
 					{
-						int num11 = num10;
-						if (Char.vItemTime.size() != 0)
-						{
-							num11 -= textTime.size();
-						}
+						int num11 = (GameCanvas.h - leftClanY - 60) / 12;
 						if (num8 <= num11)
 						{
-							mFont.tahoma_7_green.drawString(g, obj7.cName, 20, num7 - 12 + num8 * 12, mFont.LEFT, mFont.tahoma_7_grey);
-							obj7.paintHp(g, 10, num7 + num8 * 12 - 5);
+							mFont.tahoma_7_green.drawString(g, obj7.cName, 20, leftClanY - 12 + num8 * 12, mFont.LEFT, mFont.tahoma_7_grey);
+							obj7.paintHp(g, 10, leftClanY + num8 * 12 - 5);
 							num8++;
 						}
 					}
-					else if (obj7.isOutX() && obj7.cx > Char.myCharz().cx && num9 <= num10)
+					else if (obj7.isOutX() && obj7.cx > Char.myCharz().cx && num9 <= (GameCanvas.h - rightClanY - 60) / 12)
 					{
-						mFont.tahoma_7_green.drawString(g, obj7.cName, GameCanvas.w - 25, num7 - 12 + num9 * 12, mFont.RIGHT, mFont.tahoma_7_grey);
-						obj7.paintHp(g, GameCanvas.w - 15, num7 + num9 * 12 - 5);
+						mFont.tahoma_7_green.drawString(g, obj7.cName, GameCanvas.w - 25, rightClanY - 12 + num9 * 12, mFont.RIGHT, mFont.tahoma_7_grey);
+						obj7.paintHp(g, GameCanvas.w - 15, rightClanY + num9 * 12 - 5);
 						num9++;
 					}
 				}
@@ -6362,6 +6566,15 @@ public class GameScr : mScreen, IChatable
 			for (int i = 0; i < textTime.size(); i++)
 			{
 				((ItemTime)textTime.elementAt(i)).paintText(g, cmdMenu.x + ((Char.vItemTime.size() == 0) ? 25 : 5), ((Char.vItemTime.size() == 0) ? 45 : 90) + i * 12);
+			}
+			if (disguiseSeconds > 0)
+			{
+				string disguiseTime = "Hóa trang đệ: ~" + (disguiseSeconds / 60).ToString("00") + ":" + (disguiseSeconds % 60).ToString("00");
+				mFont.tahoma_7b_white.drawString(g, disguiseTime, cmdMenu.x + ((Char.vItemTime.size() == 0) ? 25 : 5), ((Char.vItemTime.size() == 0) ? 45 : 90) + textTime.size() * 12, mFont.LEFT, mFont.tahoma_7b_dark);
+			}
+			if (petInfoLineCount > 0)
+			{
+				paintPetInfoHud(g, petInfoY, petInfoOnRight);
 			}
 			paintXoSo(g);
 			if (mResources.language == 1)

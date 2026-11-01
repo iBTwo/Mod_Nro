@@ -619,6 +619,10 @@ public class Controller : IMessageHandler
 				{
 					break;
 				}
+				if (b48 != -1)
+				{
+					GameScr.gI().onDisguisePetTransformation(obj);
+				}
 				Effect.GetCharEff(obj);
 				if (obj.bag == 30 && obj.me)
 				{
@@ -2916,6 +2920,7 @@ public class Controller : IMessageHandler
 				obj.cx = msg.reader().readShort();
 				obj.cy = msg.reader().readShort();
 				obj.liveFromDead();
+				GameScr.gI().onDisguisePetRevive(obj.charID);
 				break;
 			}
 			case 46:
@@ -3973,6 +3978,10 @@ public class Controller : IMessageHandler
 					if (GameScr.findCharInMap(obj16.charID) == null)
 					{
 						GameScr.vCharInMap.addElement(obj16);
+						if (obj16.cHP > 0)
+						{
+							GameScr.gI().onDisguisePetRevive(obj16.charID);
+						}
 					}
 					obj16.isMonkey = msg.reader().readByte();
 					short num182 = msg.reader().readShort();
@@ -4376,7 +4385,9 @@ public class Controller : IMessageHandler
 				break;
 			case -8:
 				GameCanvas.debug("SA89", 2);
-				obj = GameScr.findCharInMap(msg.reader().readInt());
+				int deadCharId = msg.reader().readInt();
+				GameScr.gI().onDisguisePetDeath(deadCharId);
+				obj = GameScr.findCharInMap(deadCharId);
 				if (obj == null)
 				{
 					return;
@@ -4687,6 +4698,7 @@ public class Controller : IMessageHandler
 	{
 		Res.outz("[CONTROLER] start load map " + teleport3);
 		GameScr.gI().clearAutoSkill2Target();
+		GameScr.gI().stopAutoDisguisePet();
 		GameScr.gI().auto = 0;
 		GameScr.isChangeZone = false;
 		CreateCharScr.instance = null;
@@ -5955,6 +5967,7 @@ public class Controller : IMessageHandler
 					obj.statusMe = 1;
 					obj.cp3 = 3;
 					ServerEffect.addServerEffect(109, obj, 2);
+					GameScr.gI().onDisguisePetRevive(obj.charID);
 				}
 				break;
 			}

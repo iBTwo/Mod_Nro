@@ -555,7 +555,41 @@ public class GameScr : mScreen, IChatable
 
 	private Mob autoSkill2Target;
 
+	private MovePoint autoSkill2MovePoint;
+
 	private int autoSkillCharId;
+
+	public bool autoDisguisePet { get; private set; }
+
+	private int disguisePetId;
+
+	private string disguisePetName;
+
+	private int disguisePetPlayerId;
+
+	private bool disguisePetDead;
+
+	private bool disguisePetDeathConfirmed;
+
+	private bool disguisePetHitPending;
+
+	private bool disguisePetAutoSkillsPaused;
+
+	private bool disguisePetAwaitingConfirmation;
+
+	private bool disguisePetAttackInProgress;
+
+	private Char disguisePetAttackTarget;
+
+	private Skill disguisePetAttackSkill;
+
+	private MovePoint disguisePetMovePoint;
+
+	private bool disguisePetAttackBlocked;
+
+	private long disguisePetFlagOffAt;
+
+	private bool disguisePetFlagAcknowledged;
 
 	public int dem;
 
@@ -2238,7 +2272,7 @@ public class GameScr : mScreen, IChatable
 				Char.myCharz().mobFocus = null;
 				Char.myCharz().currentMovePoint = null;
 			}
-			isAutoPlay = !autoSkill2 && !autoSkill3;
+			isAutoPlay = !autoSkill2 && !autoSkill3 && !autoDisguisePet;
 			if (!isMeCanAttackMob(Char.myCharz().mobFocus))
 			{
 				Res.outz("can not attack");
@@ -3910,6 +3944,377 @@ public class GameScr : mScreen, IChatable
 		isAutoPlay = false;
 	}
 
+	private bool isDisguisePetTarget(Char target)
+	{
+		if (target == null || (!target.isPet && !target.cName.StartsWith("$")))
+		{
+			return false;
+		}
+		string name = target.cName.StartsWith("$") ? target.cName.Substring(1) : target.cName;
+		return name == disguisePetName;
+	}
+
+	private Char findDisguisePetTarget()
+	{
+		Char target = findCharInMap(disguisePetId);
+		if (!isDisguisePetTarget(target))
+		{
+			target = null;
+		}
+		if (target != null && target.cHP > 0 && target.statusMe != 5 && target.statusMe != 14)
+		{
+			return target;
+		}
+		for (int i = 0; i < vCharInMap.size(); i++)
+		{
+			Char candidate = (Char)vCharInMap.elementAt(i);
+			if (!isDisguisePetTarget(candidate))
+			{
+				continue;
+			}
+			if (candidate.cHP > 0 && candidate.statusMe != 5 && candidate.statusMe != 14)
+			{
+				return candidate;
+			}
+			if (target == null)
+			{
+				target = candidate;
+			}
+		}
+		return target;
+	}
+
+	private void pauseAutoSkillsForDisguise()
+	{
+		Char player = Char.myCharz();
+		auto = 0;
+		isAutoPlay = false;
+		if (autoSkill2MovePoint != null && player.currentMovePoint == autoSkill2MovePoint)
+		{
+			player.currentMovePoint = null;
+			player.endMovePointCommand = null;
+		}
+		autoSkill2MovePoint = null;
+		if (autoSkill3 && player.isCharge && player.myskill == (Main.isPC ? keySkill : onScreenSkill)[2] && player.myskill.template.id == 8)
+		{
+			player.isCharge = false;
+			Service.gI().skill_not_focus(3);
+			SoundMn.gI().taitaoPause();
+		}
+	}
+
+	private bool isDisguisePetSkillBlocked(Skill skill)
+	{
+		Char player = Char.myCharz();
+		if (player.isCharge && skill == player.myskill && skill.template.id == 8)
+		{
+			return false;
+		}
+		return disguisePetAttackInProgress || (autoDisguisePet && disguisePetHitPending && skill != (Main.isPC ? keySkill : onScreenSkill)[0]);
+	}
+
+	private void cancelDisguisePetAttack()
+	{
+		Char player = Char.myCharz();
+		if (player.charID == disguisePetPlayerId)
+		{
+			if (disguisePetMovePoint != null && player.currentMovePoint == disguisePetMovePoint)
+			{
+				player.currentMovePoint = null;
+				player.endMovePointCommand = null;
+			}
+			if (disguisePetAttackInProgress && player.myskill == disguisePetAttackSkill && (player.isFlyAndCharge || player.isStandAndCharge))
+			{
+				player.stopUseChargeSkill();
+			}
+		}
+		disguisePetMovePoint = null;
+		disguisePetHitPending = false;
+		disguisePetAttackBlocked = false;
+		disguisePetAttackTarget = null;
+		disguisePetAttackSkill = null;
+	}
+
+	private void finishDisguisePetCycle()
+	{
+		cancelDisguisePetAttack();
+		if (disguisePetFlagOffAt != 0 && Char.myCharz().charID == disguisePetPlayerId)
+		{
+			Service.gI().getFlag(1, 0);
+		}
+		disguisePetFlagOffAt = 0;
+		disguisePetFlagAcknowledged = false;
+	}
+
+	public void stopAutoDisguisePet()
+	{
+		finishDisguisePetCycle();
+		if (autoDisguisePet)
+		{
+			auto = 0;
+			isAutoPlay = false;
+		}
+		autoDisguisePet = false;
+		disguisePetName = null;
+		disguisePetDead = false;
+		disguisePetDeathConfirmed = false;
+		disguisePetAutoSkillsPaused = false;
+		disguisePetAwaitingConfirmation = false;
+	}
+
+	public void toggleAutoDisguisePet()
+	{
+		if (autoDisguisePet)
+		{
+			stopAutoDisguisePet();
+			return;
+		}
+		Char player = Char.myCharz();
+		Char target = player.charFocus;
+		if (target == null || target.me || !vCharInMap.contains(target) || (!target.isPet && !target.cName.StartsWith("$")))
+		{
+			info1.addInfo("Hãy focus đúng đệ tử của bạn trước khi bật auto hóa trang.", 0);
+			return;
+		}
+		Skill skill = (Main.isPC ? keySkill : onScreenSkill)[0];
+		if (skill == null || !skill.template.isAttackSkill() || (skill.template.maxPoint > 0 && skill.point == 0))
+		{
+			info1.addInfo("Hãy gán skill đánh vào ô số 1.", 0);
+			return;
+		}
+		if (disguisePetAttackInProgress)
+		{
+			info1.addInfo("Hãy chờ đòn đánh hiện tại kết thúc.", 0);
+			return;
+		}
+		disguisePetId = target.charID;
+		disguisePetName = target.cName.StartsWith("$") ? target.cName.Substring(1) : target.cName;
+		disguisePetPlayerId = player.charID;
+		disguisePetDead = false;
+		disguisePetDeathConfirmed = false;
+		disguisePetAutoSkillsPaused = false;
+		disguisePetAwaitingConfirmation = false;
+		autoDisguisePet = true;
+		auto = 0;
+		isAutoPlay = false;
+		info1.addInfo("Đã ghi nhớ đệ: " + disguisePetName + ". Chờ đệ chết rồi hồi sinh để hóa trang.", 0);
+	}
+
+	public void onDisguisePetDeath(int charId)
+	{
+		if (!autoDisguisePet || charId != disguisePetId || Char.myCharz().charID != disguisePetPlayerId || disguisePetDead)
+		{
+			return;
+		}
+		cancelDisguisePetAttack();
+		disguisePetDead = true;
+		disguisePetDeathConfirmed = false;
+		disguisePetAutoSkillsPaused = true;
+		disguisePetAwaitingConfirmation = false;
+		pauseAutoSkillsForDisguise();
+		info1.addInfo("Đệ " + disguisePetName + " đã chết. Tạm dừng auto skill 2/3 đến khi hóa trang thành công.", 0);
+	}
+
+	public void onDisguisePetRevive(int charId)
+	{
+		if (!autoDisguisePet || Char.myCharz().charID != disguisePetPlayerId)
+		{
+			return;
+		}
+		Char target = findCharInMap(charId);
+		if (!isDisguisePetTarget(target) || target.cHP <= 0 || target.statusMe == 5 || target.statusMe == 14)
+		{
+			return;
+		}
+		disguisePetId = target.charID;
+		if (!disguisePetDead)
+		{
+			return;
+		}
+		// Revival can arrive before the queued death animation runs.
+		target.wdx = 0;
+		target.wdy = 0;
+		disguisePetDead = false;
+		disguisePetDeathConfirmed = false;
+		disguisePetHitPending = true;
+		disguisePetAutoSkillsPaused = true;
+		disguisePetAwaitingConfirmation = false;
+		disguisePetAttackBlocked = false;
+		auto = 0;
+		isAutoPlay = false;
+		info1.addInfo("Đã nhận lại đệ " + disguisePetName + " sau hồi sinh, ID " + disguisePetId + ".", 0);
+	}
+
+	public bool focusAutoAttackTarget()
+	{
+		Char player = Char.myCharz();
+		if (disguisePetAttackInProgress)
+		{
+			Char target = disguisePetAttackTarget;
+			if (!autoDisguisePet || player.charID != disguisePetPlayerId || player.myskill != disguisePetAttackSkill || target == null || target.charID != disguisePetId || !vCharInMap.contains(target) || target.cHP <= 0 || target.statusMe == 5 || target.statusMe == 14 || player.cFlag != 8 || !player.isMeCanAttackOtherPlayer(target))
+			{
+				return false;
+			}
+			player.focusManualTo(target);
+		}
+		else if (autoSkill2 && player.myskill == (Main.isPC ? keySkill : onScreenSkill)[1])
+		{
+			if (autoSkill2Target == null || !vMob.contains(autoSkill2Target) || autoSkill2Target.hp <= 0 || autoSkill2Target.status == 0 || autoSkill2Target.status == 1 || autoSkill2Target.isMobMe || !isMeCanAttackMob(autoSkill2Target))
+			{
+				return false;
+			}
+			player.focusManualTo(autoSkill2Target);
+		}
+		return true;
+	}
+
+	public void onAutoDisguisePetAttackSent()
+	{
+		if (disguisePetAttackInProgress && disguisePetHitPending && Char.myCharz().charFocus == disguisePetAttackTarget)
+		{
+			disguisePetHitPending = false;
+			disguisePetAwaitingConfirmation = true;
+			info1.addInfo("Đã đánh đệ một lần. Đang chờ server xác nhận biến hình để tiếp tục auto skill 2/3.", 0);
+		}
+	}
+
+	public void onDisguisePetTransformation(Char target)
+	{
+		// Transformation packets do not refresh HP or the queued death animation.
+		if (!autoDisguisePet || !disguisePetAwaitingConfirmation || Char.myCharz().charID != disguisePetPlayerId || !isDisguisePetTarget(target) || target.charID != disguisePetId || !target.isMask || target.isMonkey != 0)
+		{
+			return;
+		}
+		disguisePetAwaitingConfirmation = false;
+		disguisePetAutoSkillsPaused = false;
+		info1.addInfo("Server đã xác nhận đệ biến hình. Tiếp tục auto skill 2/3.", 0);
+	}
+
+	private bool updateAutoDisguisePet()
+	{
+		if (!autoDisguisePet && !disguisePetAttackInProgress)
+		{
+			return false;
+		}
+		Char player = Char.myCharz();
+		if (player.charID != disguisePetPlayerId)
+		{
+			stopAutoDisguisePet();
+			disguisePetAttackInProgress = false;
+			return false;
+		}
+		if (disguisePetAttackInProgress && player.skillPaint == null && player.arr == null && player.dart == null && !player.isCharge && !isCharging())
+		{
+			disguisePetAttackInProgress = false;
+			disguisePetAttackTarget = null;
+			disguisePetAttackSkill = null;
+		}
+		if (disguisePetAttackInProgress)
+		{
+			focusAutoAttackTarget();
+		}
+		if (!autoDisguisePet)
+		{
+			return disguisePetAttackInProgress;
+		}
+		long now = mSystem.currentTimeMillis();
+		if (disguisePetFlagOffAt != 0 && !disguisePetFlagAcknowledged && player.cFlag == 8)
+		{
+			disguisePetFlagAcknowledged = true;
+			disguisePetFlagOffAt = now + 60000;
+		}
+		if (disguisePetFlagOffAt != 0 && now >= disguisePetFlagOffAt)
+		{
+			if (disguisePetAutoSkillsPaused)
+			{
+				info1.addInfo("Hết 60 giây, đã yêu cầu tắt cờ. Chưa xác nhận biến hình nên vẫn tạm dừng auto skill 2/3.", 0);
+			}
+			finishDisguisePetCycle();
+		}
+		if (disguisePetAutoSkillsPaused)
+		{
+			pauseAutoSkillsForDisguise();
+		}
+		if (Char.isLoadingMap || Char.ischangingMap || isChangeZone || Controller.isStopReadMessage)
+		{
+			return disguisePetAutoSkillsPaused || disguisePetAttackInProgress;
+		}
+		Char target = findDisguisePetTarget();
+		if (target == null)
+		{
+			return disguisePetAutoSkillsPaused || disguisePetAttackInProgress;
+		}
+		bool changedId = target.charID != disguisePetId;
+		disguisePetId = target.charID;
+		if (target.cHP <= 0 || target.statusMe == 5 || target.statusMe == 14)
+		{
+			// Only the server death event starts a cycle; this animation state can be stale.
+			if (disguisePetDead)
+			{
+				disguisePetDeathConfirmed = true;
+			}
+			return disguisePetAutoSkillsPaused || disguisePetAttackInProgress;
+		}
+		if (disguisePetDead && (disguisePetDeathConfirmed || changedId))
+		{
+			onDisguisePetRevive(target.charID);
+		}
+		if (!disguisePetHitPending || disguisePetAttackInProgress)
+		{
+			return disguisePetAutoSkillsPaused || disguisePetAttackInProgress;
+		}
+		if (player.cHP <= 0 || player.statusMe == 5 || player.statusMe == 14 || player.taskMaint.taskId <= 1 || player.isTeleport || player.isUsePlane || player.isLockAttack || player.stone || player.sleepEff || player.blindEff || player.holdEffID > 0 || player.isCreateDark || player.isPaintNewSkill || player.skillPaint != null || player.arr != null || player.dart != null || player.currentMovePoint != null || player.isCharge || isCharging() || Char.isLockKey || isLockKey || InfoDlg.isLock || mobCapcha != null || TileMap.isOfflineMap())
+		{
+			return true;
+		}
+		if (disguisePetFlagOffAt == 0)
+		{
+			disguisePetFlagOffAt = now + 60000;
+			disguisePetFlagAcknowledged = player.cFlag == 8;
+			if (!disguisePetFlagAcknowledged)
+			{
+				Service.gI().getFlag(1, 8);
+			}
+			return true;
+		}
+		if (player.cFlag != 8)
+		{
+			return true;
+		}
+		if (GameCanvas.gameTick % 5 != 0)
+		{
+			return true;
+		}
+		Skill skill = (Main.isPC ? keySkill : onScreenSkill)[0];
+		if (skill == null || !skill.template.isAttackSkill() || (skill.template.maxPoint > 0 && skill.point == 0) || now - skill.lastTimeUseThisSkill < skill.coolDown)
+		{
+			return true;
+		}
+		long mana = skill.template.manaUseType == 1 ? player.cMPFull * skill.manaUse / 100 : skill.manaUse;
+		if (player.cMP < mana)
+		{
+			return true;
+		}
+		player.myskill = skill;
+		if (!player.isMeCanAttackOtherPlayer(target))
+		{
+			if (!disguisePetAttackBlocked)
+			{
+				info1.addInfo("Cờ đã bật nhưng chưa được phép đánh đệ. Hãy kiểm tra cờ và trạng thái PK của đệ.", 0);
+				disguisePetAttackBlocked = true;
+			}
+			return true;
+		}
+		player.focusManualTo(target);
+		bool needsSelection = lastSkill != null && lastSkill != skill;
+		doSelectSkill(skill, isShortcut: true);
+		if (needsSelection)
+		{
+			doSelectSkill(skill, isShortcut: true);
+		}
+		return true;
+	}
+
 	private bool tryUseAutoSkill(int slot, Mob target)
 	{
 		Skill skill = (Main.isPC ? keySkill : onScreenSkill)[slot];
@@ -3938,7 +4343,7 @@ public class GameScr : mScreen, IChatable
 		return skill.lastTimeUseThisSkill != lastUse || player.skillPaint != null || player.currentMovePoint != null || isCharging() || player.isCharge;
 	}
 
-	private void updateAutoSkills()
+	private void updateAutoSkills(bool pauseCasting)
 	{
 		if (!autoSkill2 && !autoSkill3)
 		{
@@ -3955,9 +4360,13 @@ public class GameScr : mScreen, IChatable
 		{
 			clearAutoSkill2Target();
 		}
-		if (autoSkill2 && player.myskill == (Main.isPC ? keySkill : onScreenSkill)[1] && (player.skillPaint != null || player.arr != null || player.dart != null || player.currentMovePoint != null))
+		if (!disguisePetAttackInProgress && autoSkill2 && player.myskill == (Main.isPC ? keySkill : onScreenSkill)[1] && (player.skillPaint != null || player.arr != null || player.dart != null || player.currentMovePoint != null || isCharging()))
 		{
 			player.focusManualTo(autoSkill2Target);
+		}
+		if (pauseCasting)
+		{
+			return;
 		}
 		if (GameCanvas.gameTick % 5 != 0 || Char.isLoadingMap || Char.ischangingMap || isChangeZone || Controller.isStopReadMessage || InfoDlg.isLock || Char.isLockKey || isLockKey || GameCanvas.panel.isShow || GameCanvas.menu.showMenu || GameCanvas.currentDialog != null || ChatTextField.gI().isShow)
 		{
@@ -3979,7 +4388,7 @@ public class GameScr : mScreen, IChatable
 
 	private void checkAuto()
 	{
-		if (autoSkill2 || autoSkill3)
+		if (autoSkill2 || autoSkill3 || autoDisguisePet)
 		{
 			auto = 0;
 			return;
@@ -4244,7 +4653,21 @@ public class GameScr : mScreen, IChatable
 
 	private void doFire(bool isFireByShortCut, bool skipWaypoint)
 	{
-		if (autoSkill2 && Char.myCharz().myskill == (Main.isPC ? keySkill : onScreenSkill)[1])
+		if (disguisePetAttackInProgress)
+		{
+			return;
+		}
+		if (autoDisguisePet && disguisePetHitPending)
+		{
+			Char target = findDisguisePetTarget();
+			if (Char.myCharz().myskill != (Main.isPC ? keySkill : onScreenSkill)[0] || Char.myCharz().cFlag != 8 || target == null || target.cHP <= 0 || target.statusMe == 5 || target.statusMe == 14)
+			{
+				return;
+			}
+			disguisePetId = target.charID;
+			Char.myCharz().focusManualTo(target);
+		}
+		else if (autoSkill2 && Char.myCharz().myskill == (Main.isPC ? keySkill : onScreenSkill)[1])
 		{
 			if (autoSkill2Target == null || !vMob.contains(autoSkill2Target) || autoSkill2Target.hp <= 0 || autoSkill2Target.status == 0 || autoSkill2Target.status == 1 || autoSkill2Target.isMobMe || !isMeCanAttackMob(autoSkill2Target))
 			{
@@ -4286,6 +4709,12 @@ public class GameScr : mScreen, IChatable
 					{
 						Char.myCharz().currentFireByShortcut = isFireByShortCut;
 						Char.myCharz().sendUseChargeSkill();
+						if (autoDisguisePet && disguisePetHitPending && (Char.myCharz().isFlyAndCharge || Char.myCharz().isStandAndCharge))
+						{
+							disguisePetAttackInProgress = true;
+							disguisePetAttackTarget = Char.myCharz().charFocus;
+							disguisePetAttackSkill = Char.myCharz().myskill;
+						}
 					}
 					else
 					{
@@ -4295,7 +4724,14 @@ public class GameScr : mScreen, IChatable
 				else
 				{
 					bool flag = TileMap.tileTypeAt(Char.myCharz().cx, Char.myCharz().cy, 2);
+					long lastUse = Char.myCharz().myskill.lastTimeUseThisSkill;
 					Char.myCharz().setSkillPaint(sks[Char.myCharz().myskill.skillId], (!flag) ? 1 : 0);
+					if (autoDisguisePet && disguisePetHitPending && Char.myCharz().myskill.lastTimeUseThisSkill != lastUse)
+					{
+						disguisePetAttackInProgress = true;
+						disguisePetAttackTarget = Char.myCharz().charFocus;
+						disguisePetAttackSkill = Char.myCharz().myskill;
+					}
 					if (flag)
 					{
 						Char.myCharz().delayFall = 20;
@@ -4306,6 +4742,14 @@ public class GameScr : mScreen, IChatable
 			if (Char.myCharz().isSelectingSkillBuffToPlayer())
 			{
 				auto = 0;
+			}
+			if (autoDisguisePet && disguisePetHitPending && Char.myCharz().currentMovePoint != null)
+			{
+				disguisePetMovePoint = Char.myCharz().currentMovePoint;
+			}
+			else if (autoSkill2 && Char.myCharz().myskill == (Main.isPC ? keySkill : onScreenSkill)[1] && Char.myCharz().currentMovePoint != null)
+			{
+				autoSkill2MovePoint = Char.myCharz().currentMovePoint;
 			}
 		}
 	}
@@ -4373,6 +4817,10 @@ public class GameScr : mScreen, IChatable
 
 	public void doSelectSkill(Skill skill, bool isShortcut)
 	{
+		if (isDisguisePetSkillBlocked(skill))
+		{
+			return;
+		}
 		if (Char.myCharz().isCreateDark || isCharging() || Char.myCharz().taskMaint.taskId <= 1)
 		{
 			return;
@@ -4431,6 +4879,10 @@ public class GameScr : mScreen, IChatable
 
 	public void doUseSkill(Skill skill, bool isShortcut)
 	{
+		if (isDisguisePetSkillBlocked(skill))
+		{
+			return;
+		}
 		if ((TileMap.mapID == 112 || TileMap.mapID == 113) && Char.myCharz().cTypePk == 0)
 		{
 			return;
@@ -4454,6 +4906,10 @@ public class GameScr : mScreen, IChatable
 
 	public void doUseSkillNotFocus(Skill skill)
 	{
+		if (isDisguisePetSkillBlocked(skill))
+		{
+			return;
+		}
 		if (((TileMap.mapID != 112 && TileMap.mapID != 113) || Char.myCharz().cTypePk != 0) && checkSkillValid())
 		{
 			selectedIndexSkill = -1;
@@ -4941,8 +5397,9 @@ public class GameScr : mScreen, IChatable
 		{
 			shock_scr = 30;
 		}
-		updateAutoSkills();
-		if (isAutoPlay && !autoSkill2 && !autoSkill3 && GameCanvas.gameTick % 20 == 0)
+		bool pauseAutoSkills = updateAutoDisguisePet();
+		updateAutoSkills(pauseAutoSkills);
+		if (isAutoPlay && !autoSkill2 && !autoSkill3 && !autoDisguisePet && GameCanvas.gameTick % 20 == 0)
 		{
 			autoPlay();
 		}

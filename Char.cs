@@ -972,7 +972,7 @@ public class Char : IMapObject
 
 	private Image imgHPtem;
 
-	private bool isPet;
+	public bool isPet { get; private set; }
 
 	private bool isMiniPet;
 
@@ -5395,6 +5395,10 @@ public class Char : IMapObject
 	{
 		if (me)
 		{
+			if (!GameScr.gI().focusAutoAttackTarget())
+			{
+				return;
+			}
 			SkillPaint skillPaint = skillPaintRandomPaint;
 			if (dart != null)
 			{
@@ -5447,6 +5451,7 @@ public class Char : IMapObject
 			{
 				Service.gI().sendPlayerAttack(myVector, myVector2, type);
 				hasSendAttack = true;
+				GameScr.gI().onAutoDisguisePetAttackSent();
 			}
 			return;
 		}

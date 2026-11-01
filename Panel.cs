@@ -188,14 +188,15 @@ public class Panel : IActionListener, IChatable
 		mResources.charger
 	};
 
-	public static string[] strAuto = new string[6]
+	public static string[] strAuto = new string[7]
 	{
 		"Auto skill 2",
 		"Quái skill 2",
 		"Auto skill 3",
 		"Auto hóa trang đệ",
 		"Auto xin đậu",
-		"Auto nhặt vật phẩm"
+		"Auto nhặt vật phẩm",
+		"Đóng băng quái"
 	};
 
 	public static int graphics = 0;
@@ -4397,7 +4398,7 @@ public class Panel : IActionListener, IChatable
 				}
 				else
 				{
-					bool enabled = i == 0 ? game.autoSkill2 : (i == 2 ? game.autoSkill3 : (i == 3 ? game.autoDisguisePet : (i == 4 ? game.autoRequestBeans : game.autoPickItems)));
+					bool enabled = i == 0 ? game.autoSkill2 : (i == 2 ? game.autoSkill3 : (i == 3 ? game.autoDisguisePet : (i == 4 ? game.autoRequestBeans : (i == 5 ? game.autoPickItems : game.freezeMobs))));
 					title = (enabled ? "[x]   " : "[  ]   ") + title;
 				}
 				mFont.tahoma_7b_dark.drawString(g, title, xScroll + 25, y + 6, mFont.LEFT);
@@ -7608,6 +7609,9 @@ public class Panel : IActionListener, IChatable
 			break;
 		case 5:
 			GameScr.gI().toggleAutoPickItems();
+			break;
+		case 6:
+			GameScr.gI().toggleFreezeMobs();
 			break;
 		}
 	}

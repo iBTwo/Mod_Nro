@@ -4102,6 +4102,7 @@ public class Controller : IMessageHandler
 				{
 					mob9.typeSuperEff = Res.random(0, 3);
 				}
+				mob9.resetFrozenPosition();
 				mob9.x = mob9.xFirst;
 				mob9.y = mob9.yFirst;
 				mob9.status = 5;

@@ -607,6 +607,8 @@ public class GameScr : mScreen, IChatable
 
 	private long nextAutoPickItemsAt;
 
+	public bool freezeMobs { get; private set; }
+
 	public int dem;
 
 	private string strTam = string.Empty;
@@ -4034,6 +4036,20 @@ public class GameScr : mScreen, IChatable
 		}
 	}
 
+	public void toggleFreezeMobs()
+	{
+		freezeMobs = !freezeMobs;
+		updateFrozenMobs();
+	}
+
+	private void updateFrozenMobs()
+	{
+		for (int i = 0; i < vMob.size(); i++)
+		{
+			((Mob)vMob.elementAt(i)).updateFrozenPosition();
+		}
+	}
+
 	public void toggleAutoPickItems()
 	{
 		autoPickItems = !autoPickItems;
@@ -5516,6 +5532,10 @@ public class GameScr : mScreen, IChatable
 
 	public override void update()
 	{
+		if (freezeMobs)
+		{
+			updateFrozenMobs();
+		}
 		if (GameCanvas.keyPressed[16])
 		{
 			GameCanvas.keyPressed[16] = false;

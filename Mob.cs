@@ -67,6 +67,12 @@ public class Mob : IMapObject
 
 	public int y;
 
+	private bool hasFrozenPosition;
+
+	private int frozenX;
+
+	private int frozenY;
+
 	public int dir = 1;
 
 	public int dirV = 1;
@@ -528,7 +534,36 @@ public class Mob : IMapObject
 		}
 	}
 
+	public void resetFrozenPosition()
+	{
+		hasFrozenPosition = false;
+	}
+
+	public void updateFrozenPosition()
+	{
+		if (!GameScr.gI().freezeMobs || GetType() != typeof(Mob) || isMobMe || isMafuba || hp <= 0 || status == MA_INHELL || status == MA_DEADFLY)
+		{
+			resetFrozenPosition();
+			return;
+		}
+		if (!hasFrozenPosition)
+		{
+			frozenX = x;
+			frozenY = y;
+			hasFrozenPosition = true;
+		}
+		x = frozenX;
+		y = frozenY;
+	}
+
 	public virtual void update()
+	{
+		updateFrozenPosition();
+		updateMobState();
+		updateFrozenPosition();
+	}
+
+	private void updateMobState()
 	{
 		if (isMafuba)
 		{
@@ -1089,7 +1124,7 @@ public class Mob : IMapObject
 					p1 = 1;
 				}
 			}
-			if ((arrMobTemplate[templateId].type == 4 || arrMobTemplate[templateId].type == 5) && !isDontMove)
+			if ((arrMobTemplate[templateId].type == 4 || arrMobTemplate[templateId].type == 5) && !isDontMove && !hasFrozenPosition)
 			{
 				y += (num2 - y) / 20;
 			}
@@ -1171,7 +1206,7 @@ public class Mob : IMapObject
 			{
 				return;
 			}
-			if (isDontMove || isWind)
+			if (isDontMove || isWind || hasFrozenPosition)
 			{
 				checkFrameTick(stand);
 				return;
@@ -1496,6 +1531,7 @@ public class Mob : IMapObject
 
 	public void startDie()
 	{
+		resetFrozenPosition();
 		hp = 0L;
 		injureThenDie = true;
 		hp = 0L;

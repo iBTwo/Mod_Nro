@@ -4692,6 +4692,10 @@ public class Controller : IMessageHandler
 			{
 				GameScr.isNewClanMessage = false;
 			}
+			if (index == 0 && flag && clanMessage.type == 1)
+			{
+				GameScr.gI().onClanBeansRequested(clanMessage);
+			}
 			ClanMessage.addMessage(clanMessage, index, flag);
 		}
 		catch (Exception)

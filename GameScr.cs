@@ -597,11 +597,17 @@ public class GameScr : mScreen, IChatable
 
 	private const long BeanRequestInterval = 300000;
 
+	private const long BeanRequestRetryInterval = 10000;
+
 	private int beanRequestCharId;
 
 	private int beanRequestClanId;
 
 	private long nextBeanRequestAt;
+
+	private long nextBeanRequestRetryAt;
+
+	private long lastBeanRequestTime;
 
 	public bool autoPickItems { get; private set; }
 
@@ -4008,6 +4014,8 @@ public class GameScr : mScreen, IChatable
 			beanRequestCharId = player.charID;
 			beanRequestClanId = player.clan.ID;
 			nextBeanRequestAt = 0;
+			nextBeanRequestRetryAt = 0;
+			lastBeanRequestTime = 0;
 		}
 		autoRequestBeans = true;
 	}
@@ -4022,11 +4030,37 @@ public class GameScr : mScreen, IChatable
 		if (player.charID != beanRequestCharId || player.clan.ID != beanRequestClanId)
 		{
 			autoRequestBeans = false;
+			nextBeanRequestAt = 0;
+			nextBeanRequestRetryAt = 0;
+			lastBeanRequestTime = 0;
 		}
 		beanRequestCharId = player.charID;
 		beanRequestClanId = player.clan.ID;
-		nextBeanRequestAt = mSystem.currentTimeMillis() + BeanRequestInterval;
+		if (nextBeanRequestRetryAt == 0)
+		{
+			for (int i = 0; i < ClanMessage.vMessage.size(); i++)
+			{
+				ClanMessage message = (ClanMessage)ClanMessage.vMessage.elementAt(i);
+				if (message.type == 1 && message.playerId == player.charID && message.time > lastBeanRequestTime)
+				{
+					lastBeanRequestTime = message.time;
+				}
+			}
+		}
+		nextBeanRequestRetryAt = mSystem.currentTimeMillis() + BeanRequestRetryInterval;
 		Service.gI().clanMessage(1, null, -1);
+	}
+
+	public void onClanBeansRequested(ClanMessage message)
+	{
+		Char player = Char.myCharz();
+		if (nextBeanRequestRetryAt == 0 || player.clan == null || player.charID != beanRequestCharId || player.clan.ID != beanRequestClanId || message.playerId != player.charID || message.time <= lastBeanRequestTime)
+		{
+			return;
+		}
+		lastBeanRequestTime = message.time;
+		nextBeanRequestAt = mSystem.currentTimeMillis() + BeanRequestInterval;
+		nextBeanRequestRetryAt = 0;
 	}
 
 	private void updateAutoRequestBeans()
@@ -4042,23 +4076,7 @@ public class GameScr : mScreen, IChatable
 			return;
 		}
 		long now = mSystem.currentTimeMillis();
-		if (now < nextBeanRequestAt)
-		{
-			return;
-		}
-		for (int i = 0; i < ClanMessage.vMessage.size(); i++)
-		{
-			ClanMessage message = (ClanMessage)ClanMessage.vMessage.elementAt(i);
-			if (message.type == 1 && message.playerId == player.charID)
-			{
-				long nextRequestAt = message.time * 1000L + BeanRequestInterval;
-				if (nextRequestAt > nextBeanRequestAt)
-				{
-					nextBeanRequestAt = nextRequestAt;
-				}
-			}
-		}
-		if (now >= nextBeanRequestAt)
+		if (now >= nextBeanRequestAt && now >= nextBeanRequestRetryAt)
 		{
 			requestClanBeans();
 		}

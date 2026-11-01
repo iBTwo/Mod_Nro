@@ -159,7 +159,7 @@ public class Panel : IActionListener, IChatable
 
 	public string[] planetNames;
 
-	public static string[] strTool = new string[7]
+	public static string[] strTool = new string[8]
 	{
 		mResources.gameInfo,
 		mResources.change_flag,
@@ -167,7 +167,8 @@ public class Panel : IActionListener, IChatable
 		mResources.chat_world,
 		mResources.account,
 		mResources.option,
-		mResources.change_account
+		mResources.change_account,
+		"Menu"
 	};
 
 	public static string[] strCauhinh = new string[4]
@@ -187,7 +188,12 @@ public class Panel : IActionListener, IChatable
 		mResources.charger
 	};
 
-	public static string[] strAuto = new string[1] { mResources.useGem };
+	public static string[] strAuto = new string[3]
+	{
+		"Auto skill 2",
+		"Quái skill 2",
+		"Auto skill 3"
+	};
 
 	public static int graphics = 0;
 
@@ -2090,6 +2096,7 @@ public class Panel : IActionListener, IChatable
 
 	private void updateKeyAuto()
 	{
+		updateKeyScrollView();
 	}
 
 	private void updateKeyPetStatus()
@@ -4370,6 +4377,29 @@ public class Panel : IActionListener, IChatable
 
 	private void paintAuto(mGraphics g)
 	{
+		g.setClip(xScroll, yScroll, wScroll, hScroll);
+		g.translate(0, -cmy);
+		GameScr game = GameScr.gI();
+		for (int i = 0; i < strAuto.Length; i++)
+		{
+			int y = yScroll + i * ITEM_HEIGHT;
+			if (y - cmy <= yScroll + hScroll && y - cmy >= yScroll - ITEM_HEIGHT)
+			{
+				g.setColor(i == selected ? 16383818 : 15196114);
+				g.fillRect(xScroll, y, wScroll - 1, ITEM_HEIGHT - 1);
+				string title = strAuto[i];
+				if (i == 1)
+				{
+					title += ": " + game.getAutoSkill2TargetName();
+				}
+				else
+				{
+					title = ((i == 0 ? game.autoSkill2 : game.autoSkill3) ? "[x]   " : "[  ]   ") + title;
+				}
+				mFont.tahoma_7b_dark.drawString(g, title, xScroll + 25, y + 6, mFont.LEFT);
+			}
+		}
+		paintScrollArrow(g);
 	}
 
 	private void paintPetStatus(mGraphics g)
@@ -6154,7 +6184,7 @@ public class Panel : IActionListener, IChatable
 		{
 			g.setColor(13524492);
 			g.fillRect(X + 1, 78, W - 2, 1);
-			mFont.tahoma_7b_dark.drawString(g, mResources.autoFunction, xScroll + wScroll / 2, 59, mFont.CENTER);
+			mFont.tahoma_7b_dark.drawString(g, "Menu", xScroll + wScroll / 2, 59, mFont.CENTER);
 			return;
 		}
 		if (type == 19)
@@ -7323,7 +7353,7 @@ public class Panel : IActionListener, IChatable
 					cmx = (cmtoX = 0);
 				}
 			}
-			else if (type == 18 || type == 19 || type == 20 || type == 21)
+			else if (type == 18 || type == 19 || type == 20 || type == 21 || type == 22)
 			{
 				setTypeMain();
 				cmx = (cmtoX = 0);
@@ -7552,6 +7582,21 @@ public class Panel : IActionListener, IChatable
 
 	private void doFireAuto()
 	{
+		switch (selected)
+		{
+		case 0:
+			GameScr.gI().toggleAutoSkill2();
+			break;
+		case 1:
+			if (GameScr.gI().selectAutoSkill2Target())
+			{
+				GameScr.info1.addInfo("Đã chọn: " + GameScr.gI().getAutoSkill2TargetName(), 0);
+			}
+			break;
+		case 2:
+			GameScr.gI().toggleAutoSkill3();
+			break;
+		}
 	}
 
 	private void doFirePetMain()
@@ -8060,6 +8105,11 @@ public class Panel : IActionListener, IChatable
 		if (SoundMn.IsDelAcc && selected == strTool.Length - 1)
 		{
 			Service.gI().sendDelAcc();
+			return;
+		}
+		if (strTool[selected].Equals("Menu"))
+		{
+			setTypeAuto();
 			return;
 		}
 		if (!Char.myCharz().havePet)
@@ -10521,17 +10571,6 @@ public class Panel : IActionListener, IChatable
 				mResources.enemy,
 				mResources.msg
 			};
-			if (GameScr.canAutoPlay)
-			{
-				strAccount = new string[5]
-				{
-					mResources.inventory_Pass,
-					mResources.friend,
-					mResources.enemy,
-					mResources.msg,
-					mResources.autoFunction
-				};
-			}
 		}
 		else
 		{
@@ -10543,41 +10582,6 @@ public class Panel : IActionListener, IChatable
 				mResources.msg,
 				mResources.charger
 			};
-			if (GameScr.canAutoPlay)
-			{
-				strAccount = new string[6]
-				{
-					mResources.inventory_Pass,
-					mResources.friend,
-					mResources.enemy,
-					mResources.msg,
-					mResources.charger,
-					mResources.autoFunction
-				};
-			}
-			if ((mSystem.clientType == 2 || mSystem.clientType == 7) && mResources.language != 2)
-			{
-				strAccount = new string[5]
-				{
-					mResources.inventory_Pass,
-					mResources.friend,
-					mResources.enemy,
-					mResources.msg,
-					mResources.charger
-				};
-				if (GameScr.canAutoPlay)
-				{
-					strAccount = new string[6]
-					{
-						mResources.inventory_Pass,
-						mResources.friend,
-						mResources.enemy,
-						mResources.msg,
-						mResources.charger,
-						mResources.autoFunction
-					};
-				}
-			}
 		}
 		currentListLength = strAccount.Length;
 		ITEM_HEIGHT = 24;
@@ -10698,9 +10702,6 @@ public class Panel : IActionListener, IChatable
 			{
 				MoneyCharge.gI().switchToMe();
 			}
-			break;
-		case 5:
-			setTypeAuto();
 			break;
 		}
 	}

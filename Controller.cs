@@ -4686,6 +4686,7 @@ public class Controller : IMessageHandler
 	public void loadCurrMap(sbyte teleport3)
 	{
 		Res.outz("[CONTROLER] start load map " + teleport3);
+		GameScr.gI().clearAutoSkill2Target();
 		GameScr.gI().auto = 0;
 		GameScr.isChangeZone = false;
 		CreateCharScr.instance = null;

@@ -549,6 +549,14 @@ public class GameScr : mScreen, IChatable
 
 	public int auto;
 
+	public bool autoSkill2 { get; private set; }
+
+	public bool autoSkill3 { get; private set; }
+
+	private Mob autoSkill2Target;
+
+	private int autoSkillCharId;
+
 	public int dem;
 
 	private string strTam = string.Empty;
@@ -2230,7 +2238,7 @@ public class GameScr : mScreen, IChatable
 				Char.myCharz().mobFocus = null;
 				Char.myCharz().currentMovePoint = null;
 			}
-			isAutoPlay = true;
+			isAutoPlay = !autoSkill2 && !autoSkill3;
 			if (!isMeCanAttackMob(Char.myCharz().mobFocus))
 			{
 				Res.outz("can not attack");
@@ -3828,8 +3836,154 @@ public class GameScr : mScreen, IChatable
 		isAutoPlay = false;
 	}
 
+	public void clearAutoSkill2Target()
+	{
+		if (autoSkill2)
+		{
+			auto = 0;
+			isAutoPlay = false;
+		}
+		autoSkill2 = false;
+		autoSkill2Target = null;
+	}
+
+	public string getAutoSkill2TargetName()
+	{
+		return autoSkill2Target == null ? "Chưa chọn quái" : autoSkill2Target.getTemplate().name + " #" + autoSkill2Target.mobId;
+	}
+
+	public bool selectAutoSkill2Target()
+	{
+		Mob target = Char.myCharz().mobFocus;
+		if (target == null || !vMob.contains(target) || target.hp <= 0 || target.status == 0 || target.status == 1 || target.isMobMe || !isMeCanAttackMob(target))
+		{
+			info1.addInfo("Hãy chọn quái muốn dùng auto skill 2 trước.", 0);
+			return false;
+		}
+		autoSkill2Target = target;
+		autoSkillCharId = Char.myCharz().charID;
+		return true;
+	}
+
+	public void toggleAutoSkill2()
+	{
+		if (autoSkill2)
+		{
+			autoSkill2 = false;
+		}
+		else
+		{
+			Skill skill = (Main.isPC ? keySkill : onScreenSkill)[1];
+			if (skill == null || !skill.template.isAttackSkill())
+			{
+				info1.addInfo("Hãy gán skill đánh quái vào ô số 2.", 0);
+				return;
+			}
+			if (!selectAutoSkill2Target())
+			{
+				return;
+			}
+			autoSkill2 = true;
+		}
+		auto = 0;
+		isAutoPlay = false;
+	}
+
+	public void toggleAutoSkill3()
+	{
+		if (autoSkill3)
+		{
+			autoSkill3 = false;
+		}
+		else
+		{
+			Skill skill = (Main.isPC ? keySkill : onScreenSkill)[2];
+			if (skill == null || !skill.template.isUseAlone())
+			{
+				info1.addInfo("Ô số 3 phải là skill tự dùng cho nhân vật, không cần mục tiêu.", 0);
+				return;
+			}
+			autoSkill3 = true;
+			autoSkillCharId = Char.myCharz().charID;
+		}
+		auto = 0;
+		isAutoPlay = false;
+	}
+
+	private bool tryUseAutoSkill(int slot, Mob target)
+	{
+		Skill skill = (Main.isPC ? keySkill : onScreenSkill)[slot];
+		if (skill == null || (slot == 1 ? !skill.template.isAttackSkill() : !skill.template.isUseAlone()) || (skill.template.maxPoint > 0 && skill.point == 0) || mSystem.currentTimeMillis() - skill.lastTimeUseThisSkill < skill.coolDown)
+		{
+			return false;
+		}
+		Char player = Char.myCharz();
+		long mana = skill.template.manaUseType == 1 ? player.cMPFull * skill.manaUse / 100 : skill.manaUse;
+		if (player.cMP < mana)
+		{
+			return false;
+		}
+		if (target != null)
+		{
+			player.focusManualTo(target);
+		}
+		long lastUse = skill.lastTimeUseThisSkill;
+		bool needsSelection = lastSkill != null && lastSkill != skill;
+		doSelectSkill(skill, isShortcut: true);
+		// Switching hotbar skills selects without casting on the first call.
+		if (needsSelection)
+		{
+			doSelectSkill(skill, isShortcut: true);
+		}
+		return skill.lastTimeUseThisSkill != lastUse || player.skillPaint != null || player.currentMovePoint != null || isCharging() || player.isCharge;
+	}
+
+	private void updateAutoSkills()
+	{
+		if (!autoSkill2 && !autoSkill3)
+		{
+			return;
+		}
+		Char player = Char.myCharz();
+		if (player.charID != autoSkillCharId)
+		{
+			clearAutoSkill2Target();
+			autoSkill3 = false;
+			return;
+		}
+		if (autoSkill2 && (autoSkill2Target == null || !vMob.contains(autoSkill2Target)))
+		{
+			clearAutoSkill2Target();
+		}
+		if (autoSkill2 && player.myskill == (Main.isPC ? keySkill : onScreenSkill)[1] && (player.skillPaint != null || player.arr != null || player.dart != null || player.currentMovePoint != null))
+		{
+			player.focusManualTo(autoSkill2Target);
+		}
+		if (GameCanvas.gameTick % 5 != 0 || Char.isLoadingMap || Char.ischangingMap || isChangeZone || Controller.isStopReadMessage || InfoDlg.isLock || Char.isLockKey || isLockKey || GameCanvas.panel.isShow || GameCanvas.menu.showMenu || GameCanvas.currentDialog != null || ChatTextField.gI().isShow)
+		{
+			return;
+		}
+		if (player.cHP <= 0 || player.statusMe == 14 || player.statusMe == 5 || player.taskMaint.taskId <= 1 || player.isTeleport || player.isUsePlane || player.isLockAttack || player.stone || player.sleepEff || player.blindEff || player.holdEffID > 0 || player.isCreateDark || player.isPaintNewSkill || player.skillPaint != null || player.arr != null || player.dart != null || player.currentMovePoint != null || player.isCharge || isCharging() || mobCapcha != null || TileMap.isOfflineMap())
+		{
+			return;
+		}
+		if (autoSkill3 && tryUseAutoSkill(2, null))
+		{
+			return;
+		}
+		if (autoSkill2 && autoSkill2Target.hp > 0 && autoSkill2Target.status != 0 && autoSkill2Target.status != 1 && !autoSkill2Target.isMobMe && isMeCanAttackMob(autoSkill2Target))
+		{
+			tryUseAutoSkill(1, autoSkill2Target);
+		}
+	}
+
 	private void checkAuto()
 	{
+		if (autoSkill2 || autoSkill3)
+		{
+			auto = 0;
+			return;
+		}
 		long num = mSystem.currentTimeMillis();
 		if (GameCanvas.keyPressed[(!Main.isPC) ? 2 : 21] || GameCanvas.keyPressed[(!Main.isPC) ? 4 : 23] || GameCanvas.keyPressed[(!Main.isPC) ? 6 : 24] || GameCanvas.keyPressed[1] || GameCanvas.keyPressed[3])
 		{
@@ -4090,6 +4244,14 @@ public class GameScr : mScreen, IChatable
 
 	private void doFire(bool isFireByShortCut, bool skipWaypoint)
 	{
+		if (autoSkill2 && Char.myCharz().myskill == (Main.isPC ? keySkill : onScreenSkill)[1])
+		{
+			if (autoSkill2Target == null || !vMob.contains(autoSkill2Target) || autoSkill2Target.hp <= 0 || autoSkill2Target.status == 0 || autoSkill2Target.status == 1 || autoSkill2Target.isMobMe || !isMeCanAttackMob(autoSkill2Target))
+			{
+				return;
+			}
+			Char.myCharz().focusManualTo(autoSkill2Target);
+		}
 		tam++;
 		Waypoint waypoint = Char.myCharz().isInEnterOfflinePoint();
 		Waypoint waypoint2 = Char.myCharz().isInEnterOnlinePoint();
@@ -4779,7 +4941,8 @@ public class GameScr : mScreen, IChatable
 		{
 			shock_scr = 30;
 		}
-		if (isAutoPlay && GameCanvas.gameTick % 20 == 0)
+		updateAutoSkills();
+		if (isAutoPlay && !autoSkill2 && !autoSkill3 && GameCanvas.gameTick % 20 == 0)
 		{
 			autoPlay();
 		}

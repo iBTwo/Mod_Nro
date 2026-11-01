@@ -591,6 +591,22 @@ public class GameScr : mScreen, IChatable
 
 	private bool disguisePetFlagAcknowledged;
 
+	public bool autoRequestBeans { get; private set; }
+
+	private const long BeanRequestInterval = 300000;
+
+	private int beanRequestCharId;
+
+	private int beanRequestClanId;
+
+	private long nextBeanRequestAt;
+
+	public bool autoPickItems { get; private set; }
+
+	private int autoPickItemsCharId;
+
+	private long nextAutoPickItemsAt;
+
 	public int dem;
 
 	private string strTam = string.Empty;
@@ -3944,6 +3960,132 @@ public class GameScr : mScreen, IChatable
 		isAutoPlay = false;
 	}
 
+	public void toggleAutoRequestBeans()
+	{
+		if (autoRequestBeans)
+		{
+			autoRequestBeans = false;
+			return;
+		}
+		Char player = Char.myCharz();
+		if (player.clan == null)
+		{
+			info1.addInfo("Bạn phải có bang hội để bật auto xin đậu.", 0);
+			return;
+		}
+		if (player.charID != beanRequestCharId || player.clan.ID != beanRequestClanId)
+		{
+			beanRequestCharId = player.charID;
+			beanRequestClanId = player.clan.ID;
+			nextBeanRequestAt = 0;
+		}
+		autoRequestBeans = true;
+	}
+
+	public void requestClanBeans()
+	{
+		Char player = Char.myCharz();
+		if (player.clan == null)
+		{
+			return;
+		}
+		if (player.charID != beanRequestCharId || player.clan.ID != beanRequestClanId)
+		{
+			autoRequestBeans = false;
+		}
+		beanRequestCharId = player.charID;
+		beanRequestClanId = player.clan.ID;
+		nextBeanRequestAt = mSystem.currentTimeMillis() + BeanRequestInterval;
+		Service.gI().clanMessage(1, null, -1);
+	}
+
+	private void updateAutoRequestBeans()
+	{
+		if (!autoRequestBeans || GameCanvas.gameTick % 20 != 0 || Char.isLoadingMap || Char.ischangingMap || isChangeZone || Controller.isStopReadMessage)
+		{
+			return;
+		}
+		Char player = Char.myCharz();
+		if (player.clan == null || player.charID != beanRequestCharId || player.clan.ID != beanRequestClanId)
+		{
+			autoRequestBeans = false;
+			return;
+		}
+		long now = mSystem.currentTimeMillis();
+		if (now < nextBeanRequestAt)
+		{
+			return;
+		}
+		for (int i = 0; i < ClanMessage.vMessage.size(); i++)
+		{
+			ClanMessage message = (ClanMessage)ClanMessage.vMessage.elementAt(i);
+			if (message.type == 1 && message.playerId == player.charID)
+			{
+				long nextRequestAt = message.time * 1000L + BeanRequestInterval;
+				if (nextRequestAt > nextBeanRequestAt)
+				{
+					nextBeanRequestAt = nextRequestAt;
+				}
+			}
+		}
+		if (now >= nextBeanRequestAt)
+		{
+			requestClanBeans();
+		}
+	}
+
+	public void toggleAutoPickItems()
+	{
+		autoPickItems = !autoPickItems;
+		if (autoPickItems)
+		{
+			autoPickItemsCharId = Char.myCharz().charID;
+		}
+	}
+
+	private void updateAutoPickItems()
+	{
+		if (!autoPickItems || GameCanvas.gameTick % 5 != 0 || Char.isLoadingMap || Char.ischangingMap || isChangeZone || Controller.isStopReadMessage || InfoDlg.isLock || Char.isLockKey || isLockKey || GameCanvas.panel.isShow || GameCanvas.menu.showMenu || GameCanvas.currentDialog != null || ChatTextField.gI().isShow)
+		{
+			return;
+		}
+		Char player = Char.myCharz();
+		if (player.charID != autoPickItemsCharId)
+		{
+			autoPickItems = false;
+			return;
+		}
+		if (player.cHP <= 0 || player.statusMe == 5 || player.statusMe == 14 || player.isTeleport || player.isUsePlane || player.currentMovePoint != null || mobCapcha != null)
+		{
+			return;
+		}
+		long now = mSystem.currentTimeMillis();
+		if (now < nextAutoPickItemsAt)
+		{
+			return;
+		}
+		ItemMap target = null;
+		for (int i = 0; i < vItemMap.size(); i++)
+		{
+			ItemMap item = (ItemMap)vItemMap.elementAt(i);
+			if (item.status != 1 || item.x != item.xEnd || item.y != item.yEnd || item.template.id == 673 || now < item.nextAutoPickAt || Math.abs(player.cx - item.x) > 40 || Math.abs(player.cy - item.y) >= 40)
+			{
+				continue;
+			}
+			if (target == null || item.nextAutoPickAt < target.nextAutoPickAt)
+			{
+				target = item;
+			}
+		}
+		if (target == null)
+		{
+			return;
+		}
+		nextAutoPickItemsAt = now + 500;
+		target.nextAutoPickAt = now + 5000;
+		Service.gI().pickItem(target.itemMapID);
+	}
+
 	private bool isDisguisePetTarget(Char target)
 	{
 		if (target == null || (!target.isPet && !target.cName.StartsWith("$")))
@@ -4549,7 +4691,7 @@ public class GameScr : mScreen, IChatable
 				break;
 			}
 		}
-		if (!flag2 && GameCanvas.gameTick % 150 == 0)
+		if (!autoRequestBeans && !flag2 && GameCanvas.gameTick % 150 == 0)
 		{
 			Service.gI().requestPean();
 		}
@@ -5397,6 +5539,8 @@ public class GameScr : mScreen, IChatable
 		{
 			shock_scr = 30;
 		}
+		updateAutoRequestBeans();
+		updateAutoPickItems();
 		bool pauseAutoSkills = updateAutoDisguisePet();
 		updateAutoSkills(pauseAutoSkills);
 		if (isAutoPlay && !autoSkill2 && !autoSkill3 && !autoDisguisePet && GameCanvas.gameTick % 20 == 0)

@@ -188,12 +188,14 @@ public class Panel : IActionListener, IChatable
 		mResources.charger
 	};
 
-	public static string[] strAuto = new string[4]
+	public static string[] strAuto = new string[6]
 	{
 		"Auto skill 2",
 		"Quái skill 2",
 		"Auto skill 3",
-		"Auto hóa trang đệ"
+		"Auto hóa trang đệ",
+		"Auto xin đậu",
+		"Auto nhặt vật phẩm"
 	};
 
 	public static int graphics = 0;
@@ -4395,7 +4397,7 @@ public class Panel : IActionListener, IChatable
 				}
 				else
 				{
-					bool enabled = i == 0 ? game.autoSkill2 : (i == 2 ? game.autoSkill3 : game.autoDisguisePet);
+					bool enabled = i == 0 ? game.autoSkill2 : (i == 2 ? game.autoSkill3 : (i == 3 ? game.autoDisguisePet : (i == 4 ? game.autoRequestBeans : game.autoPickItems)));
 					title = (enabled ? "[x]   " : "[  ]   ") + title;
 				}
 				mFont.tahoma_7b_dark.drawString(g, title, xScroll + 25, y + 6, mFont.LEFT);
@@ -7601,6 +7603,12 @@ public class Panel : IActionListener, IChatable
 		case 3:
 			GameScr.gI().toggleAutoDisguisePet();
 			break;
+		case 4:
+			GameScr.gI().toggleAutoRequestBeans();
+			break;
+		case 5:
+			GameScr.gI().toggleAutoPickItems();
+			break;
 		}
 	}
 
@@ -8631,7 +8639,7 @@ public class Panel : IActionListener, IChatable
 					}
 					if (cSelected == 1)
 					{
-						Service.gI().clanMessage(1, null, -1);
+						GameScr.gI().requestClanBeans();
 					}
 					if (cSelected == 2)
 					{

@@ -18,6 +18,8 @@ public class ItemMap : IMapObject
 
 	public int itemMapID;
 
+	public long nextAutoPickAt;
+
 	public int IdCharMove;
 
 	public ItemTemplate template;

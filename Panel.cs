@@ -161,14 +161,14 @@ public class Panel : IActionListener, IChatable
 
 	public static string[] strTool = new string[8]
 	{
+		"Menu",
 		mResources.gameInfo,
 		mResources.change_flag,
 		mResources.change_zone,
 		mResources.chat_world,
 		mResources.account,
 		mResources.option,
-		mResources.change_account,
-		"Menu"
+		mResources.change_account
 	};
 
 	public static string[] strCauhinh = new string[4]
@@ -8135,7 +8135,7 @@ public class Panel : IActionListener, IChatable
 		}
 		if (!Char.myCharz().havePet)
 		{
-			switch (selected)
+			switch (selected - 1)
 			{
 			case 0:
 				hide();
@@ -8212,7 +8212,7 @@ public class Panel : IActionListener, IChatable
 			}
 			return;
 		}
-		switch (selected)
+		switch (selected - 1)
 		{
 		case 0:
 			hide();

@@ -212,7 +212,8 @@ public class SoundMn
 			}
 		}
 		Array.Resize(ref Panel.strTool, Panel.strTool.Length + 1);
-		Panel.strTool[Panel.strTool.Length - 1] = "Menu";
+		Array.Copy(Panel.strTool, 0, Panel.strTool, 1, Panel.strTool.Length - 1);
+		Panel.strTool[0] = "Menu";
 		if (IsDelAcc)
 		{
 			string[] array = new string[Panel.strTool.Length + 1];

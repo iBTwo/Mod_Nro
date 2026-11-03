@@ -637,6 +637,8 @@ public class GameScr : mScreen, IChatable
 
 	private mFont petInfoFont;
 
+	private mFont petInfoShadowFont;
+
 	private string petInfoName;
 
 	private long petPowerStartedAt;
@@ -4114,7 +4116,8 @@ public class GameScr : mScreen, IChatable
 		}
 		if (petInfoFont == null)
 		{
-			petInfoFont = mFont.tahoma_7_white.withColor(0xE6E600);
+			petInfoFont = mFont.tahoma_7_white.withColor(0xF0F000);
+			petInfoShadowFont = mFont.tahoma_7_white.withColor(0x505050);
 		}
 		showPetInfo = true;
 		petInfoLines = new string[1] { "Đang tải thông tin đệ..." };
@@ -4172,7 +4175,18 @@ public class GameScr : mScreen, IChatable
 			long elapsed = now - petPowerStartedAt;
 			double hourlyGain = elapsed > 0 ? (pet.cPower - petPowerStart) * 3600000.0 / elapsed : 0;
 			string rate = hourlyGain.ToString("#,##0", System.Globalization.CultureInfo.InvariantCulture).Replace(",", ".");
+			string status = pet.petStatus switch
+			{
+				0 => mResources.follow,
+				1 => mResources.defend,
+				2 => mResources.attack,
+				3 => mResources.gohome,
+				4 => mResources.fusion,
+				5 => mResources.fusionForever,
+				_ => "Không rõ",
+			};
 			string text = "Đệ: " + name
+				+ "\n" + mResources.status + ": " + status
 				+ "\nSức mạnh: " + NinjaUtil.getMoneys(pet.cPower) + " - (" + rate + " sm/h)"
 				+ "\nTiềm năng: " + NinjaUtil.getMoneys(pet.cTiemNang)
 				+ "\nThể lực: " + pet.cStamina + "/" + pet.cMaxStamina
@@ -4219,7 +4233,7 @@ public class GameScr : mScreen, IChatable
 
 	private void paintPetInfoHud(mGraphics g, int y, bool alignRight)
 	{
-		int x = 60;
+		int x = 50;
 		if (alignRight)
 		{
 			int width = 0;
@@ -4227,11 +4241,13 @@ public class GameScr : mScreen, IChatable
 			{
 				width = System.Math.Max(width, petInfoFont.getWidth(petInfoLines[i]));
 			}
-			x = System.Math.Max(60, GameCanvas.w - width - 25);
+			x = System.Math.Max(50, GameCanvas.w - width - 35);
 		}
 		for (int i = 0; i < petInfoLines.Length; i++)
 		{
-			petInfoFont.drawString(g, petInfoLines[i], x, y + 4 + i * 12, mFont.LEFT);
+			int lineY = y + 4 + i * 12;
+			petInfoShadowFont.drawString(g, petInfoLines[i], x + 1, lineY + 1, mFont.LEFT);
+			petInfoFont.drawString(g, petInfoLines[i], x, lineY, mFont.LEFT);
 		}
 	}
 

@@ -639,6 +639,12 @@ public class GameScr : mScreen, IChatable
 
 	private mFont petInfoShadowFont;
 
+	private mFont petInfoLifeFont;
+
+	private string petInfoLifeText;
+
+	private int petInfoLifeLine;
+
 	private string petInfoName;
 
 	private long petPowerStartedAt;
@@ -4116,7 +4122,7 @@ public class GameScr : mScreen, IChatable
 		Char player = Char.myCharz();
 		if (!player.havePet)
 		{
-			info1.addInfo("Bạn chưa có đệ tử.", 0);
+			info1.addInfo("You do not have a disciple.", 0);
 			return;
 		}
 		if (player.charID != petInfoPlayerId)
@@ -4129,7 +4135,7 @@ public class GameScr : mScreen, IChatable
 			petInfoShadowFont = mFont.tahoma_7_white.withColor(0x505050);
 		}
 		showPetInfo = true;
-		petInfoLines = new string[1] { "Đang tải thông tin đệ..." };
+		petInfoLines = new string[1] { "Loading disciple info..." };
 		petInfoName = null;
 		if (!petInfoPending)
 		{
@@ -4186,23 +4192,28 @@ public class GameScr : mScreen, IChatable
 			string rate = hourlyGain.ToString("#,##0", System.Globalization.CultureInfo.InvariantCulture).Replace(",", ".");
 			string status = pet.petStatus switch
 			{
-				0 => mResources.follow,
-				1 => mResources.defend,
-				2 => mResources.attack,
-				3 => mResources.gohome,
-				4 => mResources.fusion,
-				5 => mResources.fusionForever,
-				_ => "Không rõ",
+				0 => "Follow",
+				1 => "Defend",
+				2 => "Attack",
+				3 => "Go Home",
+				4 => "Fusion",
+				5 => "Permanent Fusion",
+				_ => "Unknown",
 			};
-			string text = "Đệ: " + name
-				+ "\n" + mResources.status + ": " + status
-				+ "\nSức mạnh: " + NinjaUtil.getMoneys(pet.cPower) + " - (" + rate + " sm/h)"
-				+ "\nTiềm năng: " + NinjaUtil.getMoneys(pet.cTiemNang)
-				+ "\nThể lực: " + pet.cStamina + "/" + pet.cMaxStamina
+			bool alive = pet.cHP > 0;
+			petInfoLifeText = alive ? "(Alive)" : "(Dead)";
+			petInfoLifeFont = alive ? mFont.tahoma_7_green : mFont.tahoma_7_red;
+			string title = "Disciple: " + name + " " + petInfoLifeText;
+			petInfoLifeLine = petInfoFont.splitFontArray(title, GameCanvas.w - 85).Length - 1;
+			string text = title
+				+ "\nStatus: " + status
+				+ "\nPower: " + NinjaUtil.getMoneys(pet.cPower) + " - (" + rate + " power/h)"
+				+ "\nPotential: " + NinjaUtil.getMoneys(pet.cTiemNang)
+				+ "\nStamina: " + pet.cStamina + "/" + pet.cMaxStamina
 				+ "\nHP: " + NinjaUtil.getMoneys(pet.cHP) + "/" + NinjaUtil.getMoneys(pet.cHPFull)
 				+ "\nMP: " + NinjaUtil.getMoneys(pet.cMP) + "/" + NinjaUtil.getMoneys(pet.cMPFull)
-				+ "\nSức đánh: " + NinjaUtil.getMoneys(pet.cDamFull)
-				+ "\nGiáp: " + NinjaUtil.getMoneys(pet.cDefull);
+				+ "\nDamage: " + NinjaUtil.getMoneys(pet.cDamFull)
+				+ "\nArmor: " + NinjaUtil.getMoneys(pet.cDefull);
 			petInfoLines = petInfoFont.splitFontArray(text, GameCanvas.w - 85);
 		}
 		return openPanel;
@@ -4255,8 +4266,18 @@ public class GameScr : mScreen, IChatable
 		for (int i = 0; i < petInfoLines.Length; i++)
 		{
 			int lineY = y + 4 + i * 12;
-			petInfoShadowFont.drawString(g, petInfoLines[i], x + 1, lineY + 1, mFont.LEFT);
-			petInfoFont.drawString(g, petInfoLines[i], x, lineY, mFont.LEFT);
+			string line = petInfoLines[i];
+			petInfoShadowFont.drawString(g, line, x + 1, lineY + 1, mFont.LEFT);
+			if (petInfoName != null && i == petInfoLifeLine)
+			{
+				string nameText = line.Substring(0, line.Length - petInfoLifeText.Length);
+				petInfoFont.drawString(g, nameText, x, lineY, mFont.LEFT);
+				petInfoLifeFont.drawString(g, petInfoLifeText, x + petInfoFont.getWidth(nameText), lineY, mFont.LEFT);
+			}
+			else
+			{
+				petInfoFont.drawString(g, line, x, lineY, mFont.LEFT);
+			}
 		}
 	}
 

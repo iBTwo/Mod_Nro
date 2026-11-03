@@ -2871,6 +2871,15 @@ public class GameScr : mScreen, IChatable
 			{
 				return;
 			}
+			if (Main.isPC && GameCanvas.keyAsciiPress == 120 && mobCapcha == null && ChatPopup.currChatPopup == null)
+			{
+				GameCanvas.keyAsciiPress = 0;
+				GameCanvas.clearKeyHold();
+				GameCanvas.clearKeyPressed();
+				GameCanvas.panel.setTypeAuto();
+				GameCanvas.panel.show();
+				return;
+			}
 			if (GameCanvas.keyPressed[10])
 			{
 				GameCanvas.keyPressed[10] = false;

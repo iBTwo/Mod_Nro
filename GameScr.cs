@@ -4496,6 +4496,7 @@ public class GameScr : mScreen, IChatable
 		disguisePetAwaitingConfirmation = false;
 		disguisePetExpiresAt = 0;
 		pauseAutoSkillsForDisguise();
+		Service.gI().petStatus(0);
 		info1.addInfo("Đệ " + disguisePetName + " đã chết. Tạm dừng auto skill 2/3 đến khi hóa trang thành công.", 0);
 	}
 
@@ -4580,6 +4581,7 @@ public class GameScr : mScreen, IChatable
 		}
 		disguisePetExpiresAt = mSystem.currentTimeMillis() + 1800000L;
 		disguisePetAwaitingConfirmation = false;
+		Service.gI().petStatus(2);
 		disguisePetAutoSkillsPaused = false;
 		info1.addInfo("Server đã xác nhận đệ biến hình. Tiếp tục auto skill 2/3.", 0);
 	}
